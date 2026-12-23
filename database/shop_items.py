@@ -307,3 +307,23 @@ def get_reserved_quantity_for_shop_item(conn, shop_item_id):
         """,
         (shop_item_id,),
     ).fetchone()["reserved_quantity"]
+
+
+def decrease_stock_quantity(conn, shop_item_id, quantity):
+
+    if type(quantity) is not int:
+        raise TypeError("Количество должно быть целым положительным числом")
+
+    if quantity <= 0:
+        raise ValueError("Количество должно быть положительным числом")
+
+    cursor = conn.execute(
+        """
+        UPDATE shop_items
+        SET stock_quantity = stock_quantity - ?
+        WHERE id = ? AND stock_quantity >= ?
+        """,
+        (quantity, shop_item_id, quantity),
+    )
+
+    return cursor.rowcount > 0

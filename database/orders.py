@@ -113,13 +113,15 @@ def get_all_orders(search_query="", status=""):
             conn.close()
 
 
+def get_order_row_by_id(conn, order_id):
+    return conn.execute("SELECT * FROM orders WHERE id = ?", (order_id,)).fetchone()
+
+
 def get_order_by_id(order_id):
     conn = None
     try:
         conn = get_db_connection()
-        order_row = conn.execute(
-            "SELECT * FROM orders WHERE id = ?", (order_id,)
-        ).fetchone()
+        order_row = get_order_row_by_id(conn, order_id)
 
         if order_row is None:
             return None

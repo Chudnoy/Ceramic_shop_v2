@@ -1,4 +1,7 @@
+import pytest
+
 from database import shop_items
+from database.order_items import get_order_items_by_order_id
 
 
 def create_test_work(
@@ -830,3 +833,126 @@ def test_get_reserved_quantity_ignores_other_shop_items(empty_db, db_connection)
     conn.close()
 
     assert reserved_quantity == 2
+
+
+def test_decrease_stock_quantity_updates_stock(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_shop_item(
+        conn,
+        inventory_type="stock",
+        stock_quantity=10,
+    )
+
+    is_decreased = shop_items.decrease_stock_quantity(
+        conn,
+        "shop-1",
+        3,
+    )
+
+    saved_item = shop_items.get_shop_item_by_id(
+        conn,
+        "shop-1",
+    )
+
+    conn.close()
+
+    assert is_decreased is True
+    assert saved_item["stock_quantity"] == 7
+
+
+def test_decrease_stock_quantity_rejects_insufficient_stock(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_shop_item(conn, inventory_type="stock", stock_quantity=10)
+
+    is_decreased = shop_items.decrease_stock_quantity(conn, "shop-1", 11)
+    saved_item = shop_items.get_shop_item_by_id(conn, "shop-1")
+
+    conn.close()
+
+    assert is_decreased is False
+    assert saved_item["stock_quantity"] == 10
+
+
+def test_decrease_stock_quantity_returns_false_for_missing_item(
+    empty_db, db_connection
+):
+    conn = db_connection()
+
+    create_test_shop_item(conn, inventory_type="stock", stock_quantity=10)
+
+    is_decreased = shop_items.decrease_stock_quantity(conn, "invalid_item", 3)
+    saved_item = shop_items.get_shop_item_by_id(conn, "shop-1")
+
+    conn.close()
+
+    assert is_decreased is False
+    assert saved_item["stock_quantity"] == 10
+
+
+def test_decrease_stock_quantity_allows_exact_stock(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_shop_item(conn, inventory_type="stock", stock_quantity=10)
+
+    is_decreased = shop_items.decrease_stock_quantity(conn, "shop-1", 10)
+    saved_item = shop_items.get_shop_item_by_id(conn, "shop-1")
+
+    conn.close()
+
+    assert is_decreased is True
+    assert saved_item["stock_quantity"] == 0
+
+
+@pytest.mark.parametrize("quantity", [-3, 0])
+def test_decrease_stock_quantity_rejects_non_positive_quantity(
+    empty_db, db_connection, quantity
+):
+    conn = db_connection()
+
+    create_test_shop_item(conn, inventory_type="stock", stock_quantity=10)
+
+    with pytest.raises(ValueError, match="Количество должно быть положительным числом"):
+        shop_items.decrease_stock_quantity(conn, "shop-1", quantity)
+
+    saved_item = shop_items.get_shop_item_by_id(conn, "shop-1")
+
+    conn.close()
+
+    assert saved_item["stock_quantity"] == 10
+
+
+@pytest.mark.parametrize("quantity", [2.5, "3", None, True])
+def test_decrease_stock_quantity_rejects_non_integer_quantity(
+    empty_db, db_connection, quantity
+):
+    conn = db_connection()
+
+    create_test_shop_item(conn, inventory_type="stock", stock_quantity=10)
+
+    with pytest.raises(
+        TypeError, match="Количество должно быть целым положительным числом"
+    ):
+        shop_items.decrease_stock_quantity(conn, "shop-1", quantity)
+
+    saved_item = shop_items.get_shop_item_by_id(conn, "shop-1")
+
+    conn.close()
+
+    assert saved_item["stock_quantity"] == 10
+
+
+def test_get_order_items_returns_shop_item_id(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_shop_item(conn)
+    create_test_order(conn)
+    create_test_order_item(conn)
+
+    items = get_order_items_by_order_id(conn, "order-1")
+
+    conn.close()
+
+    assert len(items) == 1
+    assert items[0]["shop_item_id"] == "shop-1"

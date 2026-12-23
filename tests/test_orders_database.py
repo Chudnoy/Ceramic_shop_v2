@@ -255,3 +255,51 @@ def test_get_all_orders_combines_search_and_status_filters(
     assert result[0]["id"] == "order-1"
     assert result[0]["customer_name"] == "Полина"
     assert result[0]["status"] == "confirmed"
+
+
+def test_get_order_row_by_id_returns_requested_order(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_order(
+        conn=conn,
+        order_id="order-1",
+        customer_name="Полина",
+        customer_email="polina@example.com",
+        status="confirmed",
+    )
+    create_test_order(
+        conn=conn,
+        order_id="order-2",
+        customer_name="Полина",
+        customer_email="another@example.com",
+        status="new",
+    )
+
+    conn.commit()
+
+    result = orders.get_order_row_by_id(conn, "order-1")
+
+    conn.close()
+
+    assert result["id"] == "order-1"
+    assert result["status"] == "confirmed"
+
+
+def test_get_order_row_by_id_returns_none_for_missing_order(empty_db, db_connection):
+    conn = db_connection()
+
+    create_test_order(
+        conn=conn,
+        order_id="order-1",
+        customer_name="Полина",
+        customer_email="polina@example.com",
+        status="confirmed",
+    )
+
+    conn.commit()
+
+    result = orders.get_order_row_by_id(conn, "invalid")
+
+    conn.close()
+
+    assert result is None

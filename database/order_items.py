@@ -31,7 +31,7 @@ def get_order_items_by_order_id(conn, order_id):
     items = conn.execute(
         """
                  SELECT
-                 id, order_id, product_id, product_name, unit_price, quantity
+                 id, order_id, shop_item_id, product_id, product_name, unit_price, quantity
                  FROM order_items
                  WHERE order_id = ? ORDER BY id
                  """,
