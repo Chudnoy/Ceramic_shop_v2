@@ -1,3 +1,5 @@
+import pytest
+
 from database.orders import get_order_row_by_id
 from database.shop_items import (
     get_reserved_quantity_for_shop_item,
@@ -149,3 +151,73 @@ def test_complete_shop_order_handles_multiple_shop_items(empty_db, db_connection
     assert first_item_reserved_quantity == 0
     assert second_item_reserved_quantity == 0
     assert third_item_reserved_quantity == 0
+
+
+@pytest.mark.parametrize(
+  "status, expected_reserved",
+  [
+    ("new", 2),
+    ("completed", 0),
+    ("canceled", 0)
+  ],
+)
+def test_complete_shop_order_rejects_invalid_status(empty_db, db_connection, status, expected_reserved):
+  conn = db_connection()
+
+  try:
+    create_test_shop_item(conn, inventory_type="stock", shop_item_id="shop-1", stock_quantity=5)
+    create_test_order(conn, order_id="order-1", status=status)
+    create_test_order_item(conn, order_id="order-1", shop_item_id="shop-1", quantity=2)
+
+    conn.commit()
+  finally:
+    conn.close()
+
+  is_completed, error_message = complete_shop_order("order-1")
+
+  assert is_completed is False
+  assert error_message == "Недопустимый статус заказа"
+
+  conn = db_connection()
+
+  try:
+    order_row = get_order_row_by_id(conn, "order-1")
+    stock_quantity = get_shop_item_by_id(conn, "shop-1")["stock_quantity"]
+    reserved_quantity = get_reserved_quantity_for_shop_item(conn, "shop-1")
+  finally:
+    conn.close()
+
+  assert order_row["status"] == status
+  assert stock_quantity == 5
+  assert reserved_quantity == expected_reserved
+
+
+def test_complete_shop_order_rejects_missing_order(empty_db):
+  is_completed, error_message = complete_shop_order("invalid")
+
+  assert is_completed is False
+  assert error_message == "Заказ не найден"
+
+
+def test_complete_shop_order_rejects_empty_order(empty_db, db_connection):
+  conn = db_connection()
+
+  try:
+    create_test_order(conn, order_id="order-1", status="confirmed")
+
+    conn.commit()
+  finally:
+    conn.close()
+
+  is_completed, error_message = complete_shop_order("order-1")
+
+  conn = db_connection()
+
+  try:
+    order_row = get_order_row_by_id(conn, "order-1")
+  finally:
+    conn.close()
+
+  assert is_completed is False
+  assert error_message == "Позиции в заказе отсутствуют"
+  assert order_row["status"] == "confirmed"
