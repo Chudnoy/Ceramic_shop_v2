@@ -2,6 +2,11 @@ import pytest
 
 from database import shop_items
 from database.order_items import get_order_items_by_order_id
+from tests.shop_test_helpers import (
+    create_test_order,
+    create_test_order_item,
+    create_test_shop_item,
+)
 
 
 def create_test_work(
@@ -36,58 +41,6 @@ def create_test_work(
             is_published,
             project_id,
             project_position,
-        ),
-    )
-
-
-def create_test_shop_item(
-    conn,
-    shop_item_id="shop-1",
-    work_id=None,
-    name="Кружка",
-    description="Описание",
-    dimensions="10 x 10",
-    price=5000,
-    inventory_type="unique",
-    stock_quantity=1,
-    is_published=1,
-    is_orderable=1,
-    is_retired=0,
-):
-    if work_id is not None:
-        name = None
-        description = None
-        dimensions = None
-
-    conn.execute(
-        """
-        INSERT INTO shop_items (
-            id,
-            work_id,
-            name,
-            description,
-            dimensions,
-            price,
-            inventory_type,
-            stock_quantity,
-            is_published,
-            is_orderable,
-            is_retired
-        )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            shop_item_id,
-            work_id,
-            name,
-            description,
-            dimensions,
-            price,
-            inventory_type,
-            stock_quantity,
-            is_published,
-            is_orderable,
-            is_retired,
         ),
     )
 
@@ -169,35 +122,6 @@ def link_shop_item_material(conn, shop_item_id, material_id):
         VALUES (?, ?)
         """,
         (shop_item_id, material_id),
-    )
-
-
-def create_test_order(conn, order_id="order-1", status="new"):
-    conn.execute(
-        """
-        INSERT INTO orders
-            (id, customer_name, customer_email, total, status)
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (order_id, "Денис", "denis@example.com", 10000, status),
-    )
-
-
-def create_test_order_item(
-    conn,
-    order_id="order-1",
-    shop_item_id="shop-1",
-    product_name="Кружка",
-    unit_price=5000,
-    quantity=1,
-):
-    conn.execute(
-        """
-        INSERT INTO order_items
-            (order_id, shop_item_id, product_name, unit_price, quantity)
-        VALUES (?, ?, ?, ?, ?)
-        """,
-        (order_id, shop_item_id, product_name, unit_price, quantity),
     )
 
 
