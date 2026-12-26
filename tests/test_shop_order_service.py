@@ -480,3 +480,60 @@ def test_complete_shop_order_rolls_back_on_stock_decrease_failure(
     assert second_stock_quantity == 5
     assert first_reserved_quantity == 3
     assert second_reserved_quantity == 2
+
+
+def test_complete_shop_order_rolls_back_on_final_invariant_failure(
+    empty_db, db_connection, monkeypatch
+):
+    conn = db_connection()
+
+    try:
+        create_test_shop_item(
+            conn, inventory_type="stock", shop_item_id="shop-1", stock_quantity=10
+        )
+        create_test_order(conn, order_id="order-1", status="confirmed")
+        create_test_order_item(
+            conn, order_id="order-1", shop_item_id="shop-1", quantity=3
+        )
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    original_get_reserved = shop_order_service.get_reserved_quantity_for_shop_item
+
+    def fake_get_reserved(conn, shop_item_id):
+        order_row = get_order_row_by_id(conn, "order-1")
+
+        if order_row["status"] == "completed":
+            stock_quantity = get_shop_item_by_id(conn, shop_item_id)["stock_quantity"]
+            reserved_quantity = original_get_reserved(conn, shop_item_id)
+
+            assert stock_quantity == 7
+            assert reserved_quantity == 0
+
+            return 8
+
+        return original_get_reserved(conn, shop_item_id)
+
+    monkeypatch.setattr(
+        shop_order_service, "get_reserved_quantity_for_shop_item", fake_get_reserved
+    )
+
+    with pytest.raises(
+        RuntimeError, match="Нарушен складской инвариант после выполнения заказа"
+    ):
+        complete_shop_order("order-1")
+
+    conn = db_connection()
+
+    try:
+        order_row = get_order_row_by_id(conn, "order-1")
+        stock_quantity = get_shop_item_by_id(conn, "shop-1")["stock_quantity"]
+        reserved_quantity = get_reserved_quantity_for_shop_item(conn, "shop-1")
+    finally:
+        conn.close()
+
+    assert order_row["status"] == "confirmed"
+    assert stock_quantity == 10
+    assert reserved_quantity == 3
